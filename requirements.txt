@@ -1,0 +1,6 @@
+# 戴尔G3 G模式调用程式 - Python依赖
+# PyInstaller 用于将脚本打包为EXE可执行文件
+# WMI 库用于直接调用戴尔WMI接口（非必需，程式会自动回退到PowerShell）
+
+pyinstaller>=5.13
+WMI>=1.5.1

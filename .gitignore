@@ -1,0 +1,23 @@
+# PyInstaller 构建中间产物
+build/
+*.spec
+
+# Python 缓存
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# 虚拟环境
+venv/
+.venv/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# 注意：dist/g_mode.exe 默认保留（作为交付产物）
+# 若不希望提交 EXE，取消下一行注释：
+# dist/
