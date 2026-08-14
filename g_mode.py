@@ -23,11 +23,17 @@
       注意：不要在程式开启G模式后打开 AWCC UI，它会重置G模式状态。
 
 用法：
-    g_mode.exe                切换G模式状态（开 <-> 关）
+    g_mode.exe                进入交互式菜单模式（双击推荐）
+    g_mode.exe menu           同默认，进入菜单
+    g_mode.exe toggle         切换G模式状态（开 <-> 关）
     g_mode.exe on             开启G模式
     g_mode.exe off            关闭G模式
     g_mode.exe status         查询当前G模式状态
     g_mode.exe --help         显示帮助
+
+交互式菜单（双击模式）：
+    运行后显示 1-4 选项，操作完成后保持窗口不关闭，
+    可重复选择操作，按 0 或 Ctrl+C 退出。
 
 注意：
     - 需要管理员权限访问WMI接口
@@ -409,6 +415,125 @@ def show_status():
     print("─" * 56)
 
 
+def menu_mode():
+    """交互式菜单模式：显示1-4选项，操作后保持窗口不关闭，可重复操作"""
+    # 菜单模式需要管理员权限
+    if not is_admin():
+        print("[!] 需要管理员权限才能调用WMI接口，正在请求提权...")
+        relaunch_as_admin()
+        return
+
+    while True:
+        try:
+            # 每次菜单前清屏并显示当前状态
+            print("\n" + "=" * 56)
+            print("  戴尔G3 G模式（Game Shift）控制中心  [菜单模式]")
+            print("  通过AWCC WMI接口模拟 FN+F7")
+            print("=" * 56)
+
+            # 显示当前状态
+            try:
+                show_status()
+            except Exception as e:
+                print(f"[!] 无法查询状态: {e}")
+
+            print()
+            print("可选操作：")
+            print("  1  —  开启G模式（风扇全速 + 高性能电源计划）")
+            print("  2  —  关闭G模式（风扇降速 + 平衡电源计划）")
+            print("  3  —  切换G模式（开 <-> 关）")
+            print("  4  —  重新查询当前状态")
+            print("  0  —  退出程序")
+            print()
+
+            try:
+                choice = input("请输入选项 [0-4]: ").strip()
+            except (EOFError, KeyboardInterrupt):
+                print()
+                print("已退出。")
+                return
+
+            if choice == "0":
+                print("已退出。")
+                return
+            elif choice == "1":
+                _banner = "—" * 56
+                print(f"\n{_banner}\n   ▶ 执行：开启G模式\n{_banner}")
+                enable_g_mode()
+            elif choice == "2":
+                _banner = "—" * 56
+                print(f"\n{_banner}\n   ▶ 执行：关闭G模式\n{_banner}")
+                disable_g_mode()
+            elif choice == "3":
+                _banner = "—" * 56
+                print(f"\n{_banner}\n   ▶ 执行：切换G模式\n{_banner}")
+                toggle_g_mode()
+            elif choice == "4":
+                _banner = "—" * 56
+                print(f"\n{_banner}\n   ▶ 执行：查询状态\n{_banner}")
+                show_status()
+            else:
+                print("⚠ 无效选项，请输入 0~4 之间的数字。")
+
+            print()
+            try:
+                input("按回车键返回菜单...")
+            except (EOFError, KeyboardInterrupt):
+                print()
+                print("已退出。")
+                return
+
+        except SystemExit:
+            # 某个子命令调用 sys.exit(1) 报错时，不退出整个菜单，返回继续
+            print()
+            try:
+                input("⚠ 上一步操作失败，按回车键返回菜单...")
+            except (EOFError, KeyboardInterrupt):
+                print()
+                print("已退出。")
+                return
+        except KeyboardInterrupt:
+            print()
+            print("已退出。")
+            return
+
+
+def _single_command_mode(command):
+    """单次命令模式（on/off/toggle/status）：执行一次并退出"""
+    # 管理员权限检查
+    if command != "status" and not is_admin():
+        print("[!] 需要管理员权限才能调用WMI接口，正在请求提权...")
+        relaunch_as_admin()
+        return
+
+    try:
+        if command == "on":
+            enable_g_mode()
+        elif command == "off":
+            disable_g_mode()
+        elif command == "toggle":
+            toggle_g_mode()
+        elif command == "status":
+            show_status()
+    except SystemExit:
+        raise
+    except Exception as e:
+        print(f"[错误] {e}")
+        print()
+        print("排查建议：")
+        print("  1. 确认本机为戴尔G3/G5/G15等支持G模式的笔记本")
+        print("  2. 安装/更新 Alienware Command Center (AWCC)")
+        print("  3. 以管理员身份运行本程式")
+        print(f"  4. 验证 WMI 接口可用:")
+        print(f"     Get-WmiObject -Namespace {WMI_NAMESPACE} -Class {WMI_CLASS_NAME}")
+        sys.exit(1)
+
+    print()
+    print("=" * 56)
+    print("  提示：双击运行EXE进入菜单模式；命令行可用 menu/on/off/toggle/status")
+    print("=" * 56)
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="戴尔G3 G模式（Game Shift）调用程式 - 通过AWCC WMI接口模拟FN+F7",
@@ -423,18 +548,20 @@ def main():
             "  关闭G模式:    Thermal_Control(0xA001)  # profile=0xA0<<8|opcode=0x01\n"
             "  查询状态:      Thermal_Information(11)  # 返回 0xAB=开, 0xA0=关\n\n"
             "示例：\n"
-            "  g_mode.exe            切换G模式（开<->关）\n"
-            "  g_mode.exe on         开启G模式\n"
-            "  g_mode.exe off        关闭G模式\n"
-            "  g_mode.exe status     查询当前状态\n"
+            "  g_mode.exe (无参数)  交互式菜单（双击推荐，窗口不关闭）\n"
+            "  g_mode.exe menu      同上，菜单模式\n"
+            "  g_mode.exe toggle    切换G模式（开<->关）执行一次并退出\n"
+            "  g_mode.exe on        开启G模式\n"
+            "  g_mode.exe off       关闭G模式\n"
+            "  g_mode.exe status    查询当前状态\n"
         ),
     )
     parser.add_argument(
         "command",
         nargs="?",
-        default="toggle",
-        choices=["on", "off", "toggle", "status"],
-        help="操作命令：on=开启, off=关闭, toggle=切换(默认), status=查询状态",
+        default="menu",
+        choices=["menu", "on", "off", "toggle", "status"],
+        help="操作命令：menu=菜单(默认/双击), on=开, off=关, toggle=切换, status=查询",
     )
     args = parser.parse_args()
 
@@ -443,38 +570,15 @@ def main():
     print("  通过AWCC WMI接口模拟 FN+F7")
     print("=" * 56)
 
-    # 管理员权限检查
-    if args.command != "status" and not is_admin():
-        print("[!] 需要管理员权限才能调用WMI接口，正在请求提权...")
-        relaunch_as_admin()
+    # 菜单模式（双击默认进入）
+    if args.command == "menu":
+        menu_mode()
         return
 
-    try:
-        if args.command == "on":
-            enable_g_mode()
-        elif args.command == "off":
-            disable_g_mode()
-        elif args.command == "toggle":
-            toggle_g_mode()
-        elif args.command == "status":
-            show_status()
-    except Exception as e:
-        print(f"[错误] {e}")
-        print()
-        print("排查建议：")
-        print("  1. 确认本机为戴尔G3/G5/G15等支持G模式的笔记本")
-        print("  2. 安装/更新 Alienware Command Center (AWCC)")
-        print("  3. 以管理员身份运行本程式")
-        print(f"  4. 验证 WMI 接口可用:")
-        print(f"     Get-WmiObject -Namespace {WMI_NAMESPACE} -Class {WMI_CLASS_NAME}")
-        sys.exit(1)
+    # 单次命令模式
+    _single_command_mode(args.command)
 
-    print()
-    print("=" * 56)
-    print("  提示：双击运行EXE默认为切换模式；可在命令行带参数 on/off/status")
-    print("=" * 56)
-
-    # 双击运行时暂停，让用户看到输出
+    # 命令行执行后暂停（让用户看到输出）
     if sys.stdin.isatty():
         try:
             input("按回车键退出...")
